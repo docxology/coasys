@@ -7,4 +7,5 @@ operator and developer guides. Follow the
 The [software manuscript](manuscript/README.md) describes the implemented
 system and the limits of its fixture evidence. Keep its sections, citations,
 configuration, and figure inventory together. Historical observations
-belong under [archive](archive/HANDOFF_SNAPSHOT.md).
+belong under `archive/`. Follow the local guidance when adding a later
+observation. [Archive maintenance](archive/AGENTS.md)

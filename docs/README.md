@@ -63,7 +63,7 @@ uv run --no-sync coasys serve --host 127.0.0.1 --port 5050
 
 An empty checkout has no fleet inventory yet. The [operations runbook](OPERATIONS.md)
 covers the explicit steps that populate and refresh it. See the
-[handoff snapshot](archive/HANDOFF_SNAPSHOT.md) for the recorded release
+[archive index](archive/README.md) for the recorded release
 workspace and the [release checklist](RELEASE_CHECKLIST.md) for its gate.
 
 ## Maintainer references
