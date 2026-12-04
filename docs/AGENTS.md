@@ -3,6 +3,7 @@
 Keep the [documentation index](README.md) synchronized with the maintained
 operator and developer guides. Follow the
 [repository guidance](../AGENTS.md) for changes to examples or commands.
+Use the [screenshot maintenance guide](images/AGENTS.md) for dashboard images.
 
 The [software manuscript](manuscript/README.md) describes the implemented
 system and the limits of its fixture evidence. Keep its sections, citations,

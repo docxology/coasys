@@ -68,6 +68,7 @@ workspace and the [release checklist](RELEASE_CHECKLIST.md) for its gate.
 
 ## Maintainer references
 
+- [Dashboard screenshots](images/README.md)
 - [Software manuscript](manuscript/README.md) and [rendering instructions](MANUSCRIPT_RENDER.md)
 - [Backlog and shipped scope](BACKLOG.md)
 - [Agent guidance](AGENTS.md)
