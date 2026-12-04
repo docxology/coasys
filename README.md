@@ -6,7 +6,8 @@ repository configuration, dependencies, and deployment readiness.
 
 ![Dashboard overview](docs/images/dashboard.png)
 
-Use Python 3.13 or later and uv. From the checkout:
+Install uv and use the default Python version in [`.python-version`](.python-version).
+The minimum supported Python version is 3.13. Run these commands from the checkout.
 
 ```sh
 uv sync --locked --extra dev

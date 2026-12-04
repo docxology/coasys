@@ -13,15 +13,17 @@ On top of the operator sits **Weave**: a configuration/design/deployment languag
 that is a backward-compatible superset of `coasys.yml`. `coasys.yml` remains
 valid Weave; do not break that compatibility.
 
-Python 3.13, FastAPI + Typer + Pydantic, managed with `uv`. There is no frontend
-build: the dashboard is plain static HTML/CSS/JS under `src/coasys_ops/static/`.
+Use the Python version in `.python-version` for development and CI. Python 3.13
+is the minimum supported version. The project uses FastAPI, Typer, Pydantic,
+and uv. The dashboard serves plain HTML, CSS, and JavaScript from
+`src/coasys_ops/static/`.
 
 ## Commands
 
 ```bash
-uv sync --locked --extra dev                 # install editable, with dev deps
-uv run ruff check .                 # lint (line length 100; rules E,F,I,UP,B)
-uv run pytest -q                    # tests
+uv sync --locked --extra dev            # install editable with dev dependencies
+uv run --locked --extra dev ruff check . # lint (line length 100, rules E,F,I,UP,B)
+uv run --locked --extra dev pytest -q   # tests
 uv run coasys serve --port 5050     # dashboard on http://127.0.0.1:5050
 scripts/verify_release.sh           # full gate: lint + tests + smoke
 ```
@@ -58,8 +60,10 @@ scripts.
 ## Verification
 
 Use `scripts/verify_release.sh` for the
-[populated handoff workspace](docs/RELEASE_CHECKLIST.md). On a clean checkout, `uv run ruff check .` and `uv run pytest -q`
-are the two checks CI runs. Report the command and its result.
+[populated handoff workspace](docs/RELEASE_CHECKLIST.md). On a clean checkout,
+sync the locked development dependencies and run the Ruff and pytest commands
+above. CI uses the same lockfile and Python pin. Report each command and its
+result.
 
 ## Relationship to `CLAUDE.md`
 
