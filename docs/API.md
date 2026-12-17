@@ -6,8 +6,9 @@ The API is served by FastAPI through:
 uv run coasys serve --host 127.0.0.1 --port 5050
 ```
 
-There is no authentication layer in this local-first release. Bind to
-`127.0.0.1` unless you intentionally expose it on another interface.
+The local dashboard has no authentication layer. Keep it bound to
+`127.0.0.1`. See the [API surfaces index](api/README.md) for Weave routes
+and internal Python interfaces.
 
 ## Endpoints
 

@@ -36,7 +36,7 @@ Start here by goal:
 | --- | --- |
 | Understand the system shape | [Architecture](ARCHITECTURE.md) |
 | Run fleet commands safely | [CLI Reference](CLI.md) |
-| Call the local dashboard API | [API Reference](API.md) |
+| Call the local dashboard API | [Fleet HTTP reference](API.md) and [API surfaces](api/README.md) |
 | Configure repositories and playbooks | [Configuration](CONFIGURATION.md) |
 | Author the fleet as a visual + textual language | [Weave Language](WEAVE_LANGUAGE.md) |
 | Read the formal grammar + lifecycle semantics | [Weave Grammar](WEAVE_GRAMMAR.md) |
