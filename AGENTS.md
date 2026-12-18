@@ -65,6 +65,4 @@ sync the locked development dependencies and run the Ruff and pytest commands
 above. CI uses the same lockfile and Python pin. Report each command and its
 result.
 
-## Relationship to `CLAUDE.md`
-
-`CLAUDE.md` points to this file so both entry points share the same guidance.
+For a handoff, record the tested commit and distinguish the clean checkout checks from the populated workspace smoke test. Avoid using a live workspace as a test fixture.
