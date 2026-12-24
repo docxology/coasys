@@ -1,3 +1,5 @@
+import { escapeHtml, safeHref } from "./escape.js";
+
 const state = {
   summary: null,
   repos: [],
@@ -28,7 +30,8 @@ function setView(view) {
 
 function statusPill(status) {
   const value = status || "unknown";
-  return `<span class="pill ${value}">${value}</span>`;
+  const safe = escapeHtml(value);
+  return `<span class="pill ${safe}">${safe}</span>`;
 }
 
 function countBy(items, key) {
@@ -69,8 +72,8 @@ function renderSummary() {
     .map(
       ([label, value]) => `
         <article class="metric">
-          <span class="metric-value">${value}</span>
-          <span class="metric-label">${label}</span>
+          <span class="metric-value">${escapeHtml(value)}</span>
+          <span class="metric-label">${escapeHtml(label)}</span>
         </article>
       `,
     )
@@ -84,8 +87,8 @@ function renderSummary() {
         .map(
           (repo) => `
             <div class="alert">
-              <strong>${repo.name}</strong> ${statusPill(repo.validation_status)}
-              <span class="muted">${repo.last_error || repo.description || ""}</span>
+              <strong>${escapeHtml(repo.name)}</strong> ${statusPill(repo.validation_status)}
+              <span class="muted">${escapeHtml(repo.last_error || repo.description || "")}</span>
             </div>
           `,
         )
@@ -135,16 +138,16 @@ function renderRepoTable() {
           .map(
             (repo) => `
               <tr>
-                <td><button class="repo-link" data-repo="${repo.name}">${repo.name}</button></td>
-                <td>${repo.tier}</td>
+                <td><button class="repo-link" data-repo="${escapeHtml(repo.name)}">${escapeHtml(repo.name)}</button></td>
+                <td>${escapeHtml(repo.tier)}</td>
                 <td>${statusPill(repo.config_status)}</td>
                 <td>${statusPill(repo.validation_status)}</td>
                 <td>${statusPill(repo.start_status)}</td>
-                <td title="${repo.deploy_reason || ""}">${statusPill(repo.deploy_status)}</td>
-                <td>${(repo.stacks || []).join(", ") || '<span class="muted">none</span>'}</td>
-                <td>${repo.branch || repo.default_branch || ""}</td>
-                <td>${repo.behind || 0}</td>
-                <td>${repo.updated_at || ""}</td>
+                <td title="${escapeHtml(repo.deploy_reason || "")}">${statusPill(repo.deploy_status)}</td>
+                <td>${(repo.stacks || []).map(escapeHtml).join(", ") || '<span class="muted">none</span>'}</td>
+                <td>${escapeHtml(repo.branch || repo.default_branch || "")}</td>
+                <td>${escapeHtml(repo.behind || 0)}</td>
+                <td>${escapeHtml(repo.updated_at || "")}</td>
               </tr>
             `,
           )
@@ -175,12 +178,12 @@ function renderRuns() {
           .map(
             (run) => `
               <tr>
-                <td>${run.id}</td>
-                <td>${run.repo_name}</td>
-                <td>${run.profile}</td>
+                <td>${escapeHtml(run.id)}</td>
+                <td>${escapeHtml(run.repo_name)}</td>
+                <td>${escapeHtml(run.profile)}</td>
                 <td>${statusPill(run.status)}</td>
-                <td>${run.exit_code ?? ""}</td>
-                <td>${run.started_at}</td>
+                <td>${escapeHtml(run.exit_code ?? "")}</td>
+                <td>${escapeHtml(run.started_at)}</td>
               </tr>
             `,
           )
@@ -198,11 +201,11 @@ function renderTopology() {
       const repos = state.repos.filter((repo) => repo.tier === tier);
       return `
         <article class="topology-card">
-          <h2>${tier}</h2>
+          <h2>${escapeHtml(tier)}</h2>
           <p class="muted">${repos.length} repositories</p>
           ${repos
             .slice(0, 18)
-            .map((repo) => `<span class="pill">${repo.name}</span>`)
+            .map((repo) => `<span class="pill">${escapeHtml(repo.name)}</span>`)
             .join(" ")}
         </article>
       `;
@@ -218,51 +221,56 @@ async function showRepo(name) {
   const hasDeploy = Boolean((repo.playbook_profiles || []).includes("deploy"));
   const canValidate = Boolean((repo.commands?.validation || []).length || repo.exists);
   const playbooks = (repo.playbook_profiles || []).length
-    ? repo.playbook_profiles.map((profile) => `<span class="pill configured">${profile}</span>`).join(" ")
+    ? repo.playbook_profiles
+        .map((profile) => `<span class="pill configured">${escapeHtml(profile)}</span>`)
+        .join(" ")
     : '<span class="muted">none</span>';
   const missingEnv = (repo.missing_env || []).length
-    ? repo.missing_env.map((envName) => `<span class="pill deploy_blocked">${envName}</span>`).join(" ")
+    ? repo.missing_env
+        .map((envName) => `<span class="pill deploy_blocked">${escapeHtml(envName)}</span>`)
+        .join(" ")
     : '<span class="muted">none</span>';
   const commandGroups = Object.entries(repo.commands || {})
     .map(([kind, commands]) => {
       const lines = commands.map((command) => command.command.join(" ")).join("\n");
-      return `<h3>${kind}</h3><pre>${lines || "none"}</pre>`;
+      return `<h3>${escapeHtml(kind)}</h3><pre>${escapeHtml(lines || "none")}</pre>`;
     })
     .join("");
+  const htmlUrl = safeHref(repo.html_url);
   $("#detail").innerHTML = `
     <div class="detail-header">
       <div>
-        <h2>${repo.name}</h2>
-        <div class="muted">${repo.description || repo.full_name}</div>
+        <h2>${escapeHtml(repo.name)}</h2>
+        <div class="muted">${escapeHtml(repo.description || repo.full_name)}</div>
       </div>
       <button id="close-detail" title="Close">Close</button>
     </div>
-    <p>${statusPill(repo.validation_status)} <span class="pill">${repo.tier}</span></p>
+    <p>${statusPill(repo.validation_status)} <span class="pill">${escapeHtml(repo.tier)}</span></p>
     <p><strong>Config:</strong> ${statusPill(repo.config_status)}
-      <span class="muted">${repo.next_action || ""}</span></p>
+      <span class="muted">${escapeHtml(repo.next_action || "")}</span></p>
     <p><strong>Start:</strong> ${statusPill(repo.start_status)}</p>
     <p><strong>Deploy:</strong> ${statusPill(repo.deploy_status)}
-      <span class="muted">${repo.deploy_reason || ""}</span></p>
+      <span class="muted">${escapeHtml(repo.deploy_reason || "")}</span></p>
     <p><strong>Playbooks:</strong> ${playbooks}</p>
     <p><strong>Missing env:</strong> ${missingEnv}</p>
-    <p><strong>Local:</strong> <span class="muted">${repo.local_path}</span></p>
-    <p><strong>GitHub:</strong> <a href="${repo.html_url}" target="_blank" rel="noreferrer">${repo.full_name}</a></p>
-    <p><strong>Branch:</strong> ${repo.branch || repo.default_branch} /
-      <strong>behind:</strong> ${repo.behind || 0} /
-      <strong>ahead:</strong> ${repo.ahead || 0} /
+    <p><strong>Local:</strong> <span class="muted">${escapeHtml(repo.local_path)}</span></p>
+    <p><strong>GitHub:</strong> <a href="${escapeHtml(htmlUrl)}" target="_blank" rel="noreferrer">${escapeHtml(repo.full_name)}</a></p>
+    <p><strong>Branch:</strong> ${escapeHtml(repo.branch || repo.default_branch)} /
+      <strong>behind:</strong> ${escapeHtml(repo.behind || 0)} /
+      <strong>ahead:</strong> ${escapeHtml(repo.ahead || 0)} /
       <strong>dirty:</strong> ${repo.dirty ? "yes" : "no"}</p>
     <div class="detail-actions">
-      <button data-action="sync" data-repo="${repo.name}">Sync</button>
-      <button data-action="validate" data-repo="${repo.name}" ${canValidate ? "" : "disabled"}>Validate</button>
-      <button data-action="build" data-repo="${repo.name}" ${hasBuild ? "" : "disabled"}>Build</button>
-      <button data-action="build-dry-run" data-repo="${repo.name}" ${hasBuild ? "" : "disabled"}>Build Dry Run</button>
-      <button data-action="start-dry-run" data-repo="${repo.name}" ${hasStart ? "" : "disabled"}>Start Dry Run</button>
-      <button data-action="deploy-dry-run" data-repo="${repo.name}" ${hasDeploy ? "" : "disabled"}>Deploy Dry Run</button>
-      <button data-action="deploy-execute" data-repo="${repo.name}" ${hasDeploy ? "" : "disabled"}>Execute Deploy</button>
-      <a class="button-link" href="${repo.html_url}" target="_blank" rel="noreferrer">GitHub</a>
+      <button data-action="sync" data-repo="${escapeHtml(repo.name)}">Sync</button>
+      <button data-action="validate" data-repo="${escapeHtml(repo.name)}" ${canValidate ? "" : "disabled"}>Validate</button>
+      <button data-action="build" data-repo="${escapeHtml(repo.name)}" ${hasBuild ? "" : "disabled"}>Build</button>
+      <button data-action="build-dry-run" data-repo="${escapeHtml(repo.name)}" ${hasBuild ? "" : "disabled"}>Build Dry Run</button>
+      <button data-action="start-dry-run" data-repo="${escapeHtml(repo.name)}" ${hasStart ? "" : "disabled"}>Start Dry Run</button>
+      <button data-action="deploy-dry-run" data-repo="${escapeHtml(repo.name)}" ${hasDeploy ? "" : "disabled"}>Deploy Dry Run</button>
+      <button data-action="deploy-execute" data-repo="${escapeHtml(repo.name)}" ${hasDeploy ? "" : "disabled"}>Execute Deploy</button>
+      <a class="button-link" href="${escapeHtml(htmlUrl)}" target="_blank" rel="noreferrer">GitHub</a>
     </div>
     <h3>Stacks</h3>
-    <p>${(repo.stacks || []).map((stack) => `<span class="pill">${stack}</span>`).join(" ") || "none"}</p>
+    <p>${(repo.stacks || []).map((stack) => `<span class="pill">${escapeHtml(stack)}</span>`).join(" ") || "none"}</p>
     ${commandGroups}
   `;
   $("#detail").classList.add("active");
@@ -357,5 +365,5 @@ $("#status-filter").addEventListener("change", renderRepoTable);
 
 setView("overview");
 load().catch((error) => {
-  $("#alerts").innerHTML = `<div class="alert">${error.message}</div>`;
+  $("#alerts").innerHTML = `<div class="alert">${escapeHtml(error.message)}</div>`;
 });

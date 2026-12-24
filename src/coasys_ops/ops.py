@@ -344,7 +344,7 @@ class CoasysOps:
     def validate_repo(self, name: str, execute_detected: bool = False) -> dict[str, Any]:
         row = self.store.get_repo(name)
         if row is None:
-            return self.sync_repo(name, clone=True)
+            raise ValueError(f"Repository {name!r} was not found; sync it first")
 
         metadata = self._metadata_from_row(row)
         override = self.config.override_for(name)
@@ -952,13 +952,18 @@ class CoasysOps:
         output_parts: list[str] = []
         exit_code = 0
         failed = False
-        for command in commands:
-            result = run_command(command, cwd=cwd, timeout_seconds=timeout_seconds)
-            output_parts.append(f"$ {' '.join(command)}\n{result.output_tail}")
-            if not result.ok:
-                failed = True
-                exit_code = result.exit_code
-                break
+        try:
+            for command in commands:
+                result = run_command(command, cwd=cwd, timeout_seconds=timeout_seconds)
+                output_parts.append(f"$ {' '.join(command)}\n{result.output_tail}")
+                if not result.ok:
+                    failed = True
+                    exit_code = result.exit_code
+                    break
+        except Exception as exc:  # noqa: BLE001 - always finish the run record
+            failed = True
+            exit_code = 1
+            output_parts.append(f"runner error: {exc}")
         output_tail = "\n\n".join(output_parts)[-20000:]
         log_path = self._write_run_log(run_id, output_tail)
         self.store.finish_run(

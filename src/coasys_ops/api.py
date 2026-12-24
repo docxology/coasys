@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlparse
 
-from fastapi import Body, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi import Body, FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .ops import CoasysOps
@@ -21,6 +22,21 @@ from .weave.writer import current_file_hash as weave_current_hash
 from .weave.writer import save_document as weave_save_document
 
 STATIC_DIR = Path(__file__).parent / "static"
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+)
+
+
+def _same_origin(request: Request) -> bool:
+    """Reject browser requests whose Origin/Referer names another site."""
+    host = request.headers.get("host", "")
+    for header in ("origin", "referer"):
+        value = request.headers.get(header)
+        if value and urlparse(value).netloc != host:
+            return False
+    return True
 
 
 def _public_repo(repo: dict[str, object]) -> dict[str, object]:
@@ -33,6 +49,17 @@ def create_app(root: Path | None = None) -> FastAPI:
     ops = CoasysOps(root=root)
     app = FastAPI(title="Coasys Ops Dashboard", version="0.1.0")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if request.method not in _SAFE_METHODS and not _same_origin(request):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Cross-origin request rejected"},
+            )
+        response = await call_next(request)
+        response.headers.setdefault("Content-Security-Policy", _CONTENT_SECURITY_POLICY)
+        return response
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -88,11 +115,18 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     @app.post("/api/repos/{name}/sync")
     def sync_repo(name: str) -> dict[str, object]:
-        return {"repo": _public_repo(ops.sync_repo(name))}
+        try:
+            repo = ops.sync_repo(name)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"repo": _public_repo(repo)}
 
     @app.post("/api/repos/{name}/validate")
     def validate_repo(name: str, execute_detected: bool = False) -> dict[str, object]:
-        repo = ops.validate_repo(name, execute_detected=execute_detected)
+        try:
+            repo = ops.validate_repo(name, execute_detected=execute_detected)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"repo": _public_repo(repo)}
 
     @app.post("/api/repos/{name}/run/{profile}")
@@ -169,9 +203,21 @@ def create_app(root: Path | None = None) -> FastAPI:
         }
 
     @app.post("/api/weave/create-app")
-    def weave_create_app(payload: Annotated[dict, Body()] = None) -> dict[str, object]:
-        """Scaffold + register a new AD4M app (validate-gated save)."""
+    def weave_create_app(
+        payload: Annotated[dict, Body()] = None,
+        base_hash: Annotated[str | None, Header(alias="X-Weave-Base-Hash")] = None,
+    ) -> dict[str, object]:
+        """Scaffold + register a new AD4M app (validate-gated save).
+
+        Optimistic concurrency: when the client sends the hash it loaded,
+        refuse the save if the file changed on disk underneath it.
+        """
         payload = payload or {}
+        if base_hash is not None:
+            current = weave_current_hash(weave_root)
+            if current is not None and current != base_hash:
+                return {"ok": False, "saved": False, "conflict": True,
+                        "current_hash": current, "issues": []}
         name = (payload.get("name") or "").strip()
         if not name:
             raise HTTPException(status_code=400, detail="missing 'name'")

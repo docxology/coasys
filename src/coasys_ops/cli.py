@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from pathlib import Path
 from typing import Annotated
 
@@ -157,10 +158,37 @@ def run_profile(
         typer.echo(f"log: {run['log_path']}")
 
 
+def _is_loopback_host(host: str) -> bool:
+    if host.strip().lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip()).is_loopback
+    except ValueError:
+        return False
+
+
 @app.command()
 def serve(
-    host: str = typer.Option("127.0.0.1", "--host", help="Bind host."),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind host (loopback only)."),
     port: int = typer.Option(5050, "--port", help="Bind port."),
+    unsafe_remote_bind: bool = typer.Option(
+        False,
+        "--unsafe-remote-bind",
+        help="Allow binding the unauthenticated dashboard to a non-loopback interface.",
+    ),
 ) -> None:
     """Serve the local dashboard."""
+    if not _is_loopback_host(host) and not unsafe_remote_bind:
+        typer.echo(
+            f"Refusing to bind the unauthenticated dashboard to non-loopback host {host!r}. "
+            "Use a loopback host (127.0.0.1, ::1, localhost) or pass --unsafe-remote-bind.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    if not _is_loopback_host(host):
+        typer.echo(
+            f"WARNING: binding the unauthenticated dashboard to {host!r}; "
+            "anyone who can reach this interface can run repository commands.",
+            err=True,
+        )
     uvicorn.run(create_app(Path.cwd()), host=host, port=port)

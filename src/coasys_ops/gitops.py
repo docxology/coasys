@@ -13,6 +13,7 @@ def run_command(command: list[str], cwd: Path, timeout_seconds: int = 600) -> Co
             command,
             cwd=cwd,
             text=True,
+            errors="replace",
             capture_output=True,
             timeout=timeout_seconds,
             check=False,
@@ -36,6 +37,17 @@ def run_command(command: list[str], cwd: Path, timeout_seconds: int = 600) -> Co
             started_at=started_at,
             finished_at=now_iso(),
             timed_out=True,
+        )
+    except OSError as exc:
+        exit_code = 127 if isinstance(exc, FileNotFoundError) else 126
+        return CommandResult(
+            command=command,
+            cwd=cwd,
+            exit_code=exit_code,
+            stdout="",
+            stderr=str(exc),
+            started_at=started_at,
+            finished_at=now_iso(),
         )
 
 
