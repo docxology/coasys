@@ -98,3 +98,33 @@ repos:
     assert "dry_run_passed" in dry_run.output
     assert operate.exit_code == 0
     assert "configured dry runs:" in operate.output
+
+
+def test_cli_serve_rejects_non_loopback_host(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["serve", "--host", "0.0.0.0"])
+
+    assert result.exit_code == 1
+    assert "Refusing to bind" in result.output
+
+
+def test_cli_serve_allows_loopback_and_explicit_opt_in(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.chdir(tmp_path)
+    calls: list[tuple[str, int]] = []
+    monkeypatch.setattr(
+        "coasys_ops.cli.uvicorn.run",
+        lambda app, host, port: calls.append((host, port)),
+    )
+    runner = CliRunner()
+
+    loopback = runner.invoke(app, ["serve", "--host", "localhost", "--port", "5051"])
+    remote = runner.invoke(app, ["serve", "--host", "0.0.0.0", "--unsafe-remote-bind"])
+
+    assert loopback.exit_code == 0
+    assert remote.exit_code == 0
+    assert calls == [("localhost", 5051), ("0.0.0.0", 5050)]

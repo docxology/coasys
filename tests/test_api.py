@@ -204,3 +204,89 @@ def test_weave_save_rejects_stale_base_hash(tmp_path: Path) -> None:
         headers={"X-Weave-Base-Hash": fresh["hash"]},
     ).json()
     assert ok["saved"] is True and ok["hash"]
+
+
+def test_api_rejects_cross_origin_mutating_requests(tmp_path: Path) -> None:
+    client = TestClient(create_app(tmp_path))
+
+    foreign_origin = client.post(
+        "/api/operate",
+        params={"clone": False, "validate": False},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert foreign_origin.status_code == 403
+
+    foreign_referer = client.post(
+        "/api/operate",
+        params={"clone": False, "validate": False},
+        headers={"Referer": "https://evil.example/page"},
+    )
+    assert foreign_referer.status_code == 403
+
+    foreign_weave = client.post(
+        "/api/weave/validate",
+        json={},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert foreign_weave.status_code == 403
+
+    same_origin = client.post(
+        "/api/operate",
+        params={"clone": False, "validate": False},
+        headers={"Origin": "http://testserver"},
+    )
+    assert same_origin.status_code == 200
+
+
+def test_api_sets_content_security_policy(tmp_path: Path) -> None:
+    client = TestClient(create_app(tmp_path))
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+
+
+def test_api_returns_404_for_unknown_repo_sync_and_validate(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:  # type: ignore[no-untyped-def]
+    def no_org_repos(self, org, limit=None):  # type: ignore[no-untyped-def]
+        return []
+
+    monkeypatch.setattr("coasys_ops.ops.GitHubClient.list_org_repos", no_org_repos)
+    client = TestClient(create_app(tmp_path))
+
+    synced = client.post("/api/repos/definitely-not-a-repo/sync")
+    validated = client.post("/api/repos/definitely-not-a-repo/validate")
+
+    assert synced.status_code == 404
+    assert "not found" in synced.json()["detail"]
+    assert validated.status_code == 404
+    assert "not found" in validated.json()["detail"]
+
+
+def test_weave_create_app_rejects_stale_base_hash(tmp_path: Path) -> None:
+    weave_file = _seed_weave(tmp_path)
+    client = TestClient(create_app(tmp_path))
+
+    stale_hash = client.get("/api/weave/document").json()["hash"]
+    weave_file.write_text(weave_file.read_text() + "\n# hand edit\n")
+
+    conflicted = client.post(
+        "/api/weave/create-app",
+        json={"name": "demo-notes", "template": "react"},
+        headers={"X-Weave-Base-Hash": stale_hash},
+    ).json()
+
+    assert conflicted["saved"] is False
+    assert conflicted["conflict"] is True
+    assert "demo-notes" not in weave_file.read_text()
+
+    fresh_hash = client.get("/api/weave/document").json()["hash"]
+    ok = client.post(
+        "/api/weave/create-app",
+        json={"name": "demo-notes", "template": "react"},
+        headers={"X-Weave-Base-Hash": fresh_hash},
+    ).json()
+    assert ok["saved"] is True

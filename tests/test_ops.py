@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from conftest import make_repo_metadata
 
 from coasys_ops.config import OperationPlaybook, RepoOverride
 from coasys_ops.github_api import GitHubClient
+from coasys_ops.gitops import run_command
 from coasys_ops.models import CommandResult, RepoSnapshot, now_iso
 from coasys_ops.ops import CoasysOps
 
@@ -351,3 +353,81 @@ def test_validation_playbook_respects_automatic_flag(app_config, monkeypatch) ->
     result = ops.validate_repo("demo")
 
     assert result["validation_status"] == "passed"
+
+
+def test_run_command_missing_executable_returns_127(tmp_path: Path) -> None:
+    result = run_command(["definitely-not-a-binary-xyz"], cwd=tmp_path)
+
+    assert result.exit_code == 127
+    assert "No such file" in result.stderr
+    assert result.timed_out is False
+
+
+def test_run_command_handles_non_utf8_output(tmp_path: Path) -> None:
+    result = run_command(
+        [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff\\xfe\\x80')"],
+        cwd=tmp_path,
+    )
+
+    assert result.exit_code == 0
+    assert "\ufffd" in result.stdout
+
+
+def test_run_profile_missing_executable_records_failed_run(app_config) -> None:  # type: ignore[no-untyped-def]
+    metadata = make_repo_metadata("demo")
+    local_path = app_config.workspace.repos_dir / "demo"
+    local_path.mkdir(parents=True)
+    app_config.repos["demo"] = RepoOverride(
+        playbooks={"start": OperationPlaybook(commands=["definitely-not-a-binary-xyz"])}
+    )
+    ops = CoasysOps(config=app_config, github=FakeGitHub([metadata]))
+    ops.store.upsert_repo(
+        RepoSnapshot(
+            metadata=metadata,
+            tier="active",
+            local_path=local_path,
+            exists=True,
+            commands={"validation": [], "build": [], "start": [], "deploy": []},
+            validation_status="passed",
+        )
+    )
+
+    run = ops.run_profile("demo", "start", execute=True)
+
+    assert run["status"] == "failed"
+    assert run["finished_at"] is not None
+    assert "definitely-not-a-binary-xyz" in run["output_tail"]
+
+
+def test_run_profile_finishes_run_when_runner_raises_unexpectedly(
+    app_config,
+    monkeypatch,
+) -> None:  # type: ignore[no-untyped-def]
+    metadata = make_repo_metadata("demo")
+    local_path = app_config.workspace.repos_dir / "demo"
+    local_path.mkdir(parents=True)
+    app_config.repos["demo"] = RepoOverride(
+        playbooks={"start": OperationPlaybook(commands=["echo start"])}
+    )
+    ops = CoasysOps(config=app_config, github=FakeGitHub([metadata]))
+    ops.store.upsert_repo(
+        RepoSnapshot(
+            metadata=metadata,
+            tier="active",
+            local_path=local_path,
+            exists=True,
+            commands={"validation": [], "build": [], "start": [], "deploy": []},
+            validation_status="passed",
+        )
+    )
+
+    def explode(command, cwd, timeout_seconds):  # type: ignore[no-untyped-def]
+        raise RuntimeError("runner exploded")
+
+    monkeypatch.setattr("coasys_ops.ops.run_command", explode)
+
+    run = ops.run_profile("demo", "start", execute=True)
+
+    assert run["status"] == "failed"
+    assert run["finished_at"] is not None
+    assert "runner exploded" in run["output_tail"]

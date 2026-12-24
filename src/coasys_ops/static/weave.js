@@ -7,6 +7,8 @@
 // Styled with the real coasys/we design tokens (--we-*), so the picture is the
 // WE design language applied to the fleet's setup/deployment topology.
 
+import { escapeHtml, safeHref } from "./escape.js";
+
 const SVGNS = "http://www.w3.org/2000/svg";
 
 const weaveState = {
@@ -104,9 +106,9 @@ function renderIssues(issues) {
   box.innerHTML = issues
     .map(
       (issue) =>
-        `<div class="weave-issue ${issue.level}"><strong>${issue.level}</strong>
-         <code>${issue.code}</code> ${issue.message}
-         ${issue.path ? `<span class="muted">${issue.path}</span>` : ""}</div>`,
+        `<div class="weave-issue ${escapeHtml(issue.level)}"><strong>${escapeHtml(issue.level)}</strong>
+         <code>${escapeHtml(issue.code)}</code> ${escapeHtml(issue.message)}
+         ${issue.path ? `<span class="muted">${escapeHtml(issue.path)}</span>` : ""}</div>`,
     )
     .join("");
 }
@@ -214,7 +216,7 @@ function renderTopology() {
   wq("#weave-targets").innerHTML =
     `<span class="weave-targets-label">Targets →</span> ` +
     weaveState.targets
-      .map((n, i) => `<span class="weave-target" data-node="repo:${n}">${i + 1}. ${n}</span>`)
+      .map((n, i) => `<span class="weave-target" data-node="repo:${escapeHtml(n)}">${i + 1}. ${escapeHtml(n)}</span>`)
       .join("");
 
   // Layout.
@@ -431,22 +433,22 @@ function showNode(nodeId) {
   if (!node) return;
   const panel = wq("#weave-node");
   if (node.kind === "seed") {
-    panel.innerHTML = `<h3>${node.label} <span class="pill">seed</span></h3>
-      <p class="muted">${node.project} · ${node.app_count} app(s)</p>
-      <button class="weave-seed-view" data-seed="${node.label}">View we-seed.json</button>`;
+    panel.innerHTML = `<h3>${escapeHtml(node.label)} <span class="pill">seed</span></h3>
+      <p class="muted">${escapeHtml(node.project)} · ${escapeHtml(node.app_count)} app(s)</p>
+      <button class="weave-seed-view" data-seed="${escapeHtml(node.label)}">View we-seed.json</button>`;
   } else if (node.kind === "environment") {
-    panel.innerHTML = `<h3>${node.label} <span class="pill">environment</span></h3>
+    panel.innerHTML = `<h3>${escapeHtml(node.label)} <span class="pill">environment</span></h3>
       <p>${node.protected ? "🔒 protected" : "unprotected"}</p>
-      <p class="muted">requires: ${(node.requires_env || []).join(", ") || "none"}</p>`;
+      <p class="muted">requires: ${escapeHtml((node.requires_env || []).join(", ") || "none")}</p>`;
   } else {
     const repo = weaveState.document.repos[node.label] || {};
-    panel.innerHTML = `<h3>${node.label} <span class="pill" style="background:${tierColor(node.tier)};color:#fff">${node.tier || "?"}</span></h3>
-      <p class="muted">${repo.description || ""}</p>
-      <p><strong>Priority:</strong> ${node.priority} ${node.target ? "· ⭐ target" : ""}</p>
-      <p><strong>Stack:</strong> ${(node.stack || []).join(", ") || "—"}</p>
-      <p><strong>Lifecycle:</strong> ${(node.profiles || []).map((p) => `<span class="pill configured">${p}</span>`).join(" ") || "—"}</p>
-      <p><strong>Needs:</strong> ${(repo.needs || []).join(", ") || "—"}</p>
-      ${node.has_we_app ? `<p><strong>WE app:</strong> ${repo.we.app.id} → <code>${repo.we.app.route}</code></p>` : ""}
+    panel.innerHTML = `<h3>${escapeHtml(node.label)} <span class="pill" style="background:${tierColor(node.tier)};color:#fff">${escapeHtml(node.tier || "?")}</span></h3>
+      <p class="muted">${escapeHtml(repo.description || "")}</p>
+      <p><strong>Priority:</strong> ${escapeHtml(node.priority)} ${node.target ? "· ⭐ target" : ""}</p>
+      <p><strong>Stack:</strong> ${escapeHtml((node.stack || []).join(", ") || "—")}</p>
+      <p><strong>Lifecycle:</strong> ${(node.profiles || []).map((p) => `<span class="pill configured">${escapeHtml(p)}</span>`).join(" ") || "—"}</p>
+      <p><strong>Needs:</strong> ${escapeHtml((repo.needs || []).join(", ") || "—")}</p>
+      ${node.has_we_app ? `<p><strong>WE app:</strong> ${escapeHtml(repo.we.app.id)} → <code>${escapeHtml(repo.we.app.route)}</code></p>` : ""}
       ${node.deployable ? `<p>🚀 deployable</p>` : ""}`;
   }
   panel.classList.add("active");
@@ -459,7 +461,9 @@ function populateTierFilter() {
   const sel = wq("#weave-tier-filter");
   if (!sel) return;
   const present = [...new Set(Object.values(weaveState.document.repos || {}).map((r) => r.tier).filter(Boolean))];
-  sel.innerHTML = '<option value="">all tiers</option>' + present.map((t) => `<option value="${t}">${t}</option>`).join("");
+  sel.innerHTML = '<option value="">all tiers</option>' + present
+    .map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`)
+    .join("");
 }
 
 function relayout() {
@@ -556,9 +560,9 @@ function renderSchema() {
         .map(
           ([name, seed]) => `
         <div class="weave-seed-card">
-          <strong>${name}</strong>
-          <span class="muted">${seed.project?.name || ""} · ${(seed.apps || []).length} app(s)</span>
-          <button class="weave-seed-view" data-seed="${name}">we-seed.json</button>
+          <strong>${escapeHtml(name)}</strong>
+          <span class="muted">${escapeHtml(seed.project?.name || "")} · ${escapeHtml((seed.apps || []).length)} app(s)</span>
+          <button class="weave-seed-view" data-seed="${escapeHtml(name)}">we-seed.json</button>
         </div>`,
         )
         .join("")
@@ -575,23 +579,23 @@ function renderSchema() {
         const profiles = Object.entries(repo.playbooks || {})
           .map(
             ([profile, pb]) =>
-              `<details><summary>${profile}</summary><pre>${(pb.run || []).join("\n") || "—"}</pre>
-               ${pb.check ? `<pre class="muted">check: ${(pb.check || []).join("; ")}</pre>` : ""}</details>`,
+              `<details><summary>${escapeHtml(profile)}</summary><pre>${escapeHtml((pb.run || []).join("\n") || "—")}</pre>
+               ${pb.check ? `<pre class="muted">check: ${escapeHtml((pb.check || []).join("; "))}</pre>` : ""}</details>`,
           )
           .join("");
         const weApp = repo.we?.app
-          ? `<label>WE route<input data-repo="${name}" data-field="we-route" value="${repo.we.app.route || ""}"></label>`
+          ? `<label>WE route<input data-repo="${escapeHtml(name)}" data-field="we-route" value="${escapeHtml(repo.we.app.route || "")}"></label>`
           : "";
         return `
           <div class="weave-card" style="border-left:4px solid ${tierColor(repo.tier)}">
-            <div class="weave-card-head"><strong>${name}</strong>
-              <label class="weave-inline"><input type="checkbox" data-repo="${name}" data-field="target" ${repo.target ? "checked" : ""}/> target</label>
+            <div class="weave-card-head"><strong>${escapeHtml(name)}</strong>
+              <label class="weave-inline"><input type="checkbox" data-repo="${escapeHtml(name)}" data-field="target" ${repo.target ? "checked" : ""}/> target</label>
             </div>
             <div class="weave-fields">
-              <label>tier<select data-repo="${name}" data-field="tier">${tierOptions}</select></label>
-              <label>priority<input type="number" data-repo="${name}" data-field="priority" value="${repo.priority || 0}"></label>
-              <label>needs<input data-repo="${name}" data-field="needs" value="${csv(repo.needs)}"></label>
-              <label>stack<input data-repo="${name}" data-field="stack" value="${csv(repo.stack)}"></label>
+              <label>tier<select data-repo="${escapeHtml(name)}" data-field="tier">${tierOptions}</select></label>
+              <label>priority<input type="number" data-repo="${escapeHtml(name)}" data-field="priority" value="${escapeHtml(repo.priority || 0)}"></label>
+              <label>needs<input data-repo="${escapeHtml(name)}" data-field="needs" value="${escapeHtml(csv(repo.needs))}"></label>
+              <label>stack<input data-repo="${escapeHtml(name)}" data-field="stack" value="${escapeHtml(csv(repo.stack))}"></label>
               ${weApp}
             </div>
             <div class="weave-profiles">${profiles || '<span class="muted">no playbooks</span>'}</div>
@@ -661,7 +665,7 @@ function populateDeployEnvs() {
   const envs = Object.keys(weaveState.document.environments || {});
   select.innerHTML =
     '<option value="">all</option>' +
-    envs.map((name) => `<option value="${name}">${name}</option>`).join("");
+    envs.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
 }
 
 async function renderDeploy() {
@@ -680,9 +684,9 @@ async function renderDeploy() {
       report.rollout
         .map(
           (wave) =>
-            `<div class="weave-wave"><span class="weave-wave-label">wave ${wave.wave}</span>` +
+            `<div class="weave-wave"><span class="weave-wave-label">wave ${escapeHtml(wave.wave)}</span>` +
             wave.repos
-              .map((r) => `<span class="pill ${STATE_PILL[r.state] || "unknown"}">${r.repo}</span>`)
+              .map((r) => `<span class="pill ${STATE_PILL[r.state] || "unknown"}">${escapeHtml(r.repo)}</span>`)
               .join(" ") +
             `</div>`,
         )
@@ -693,12 +697,12 @@ async function renderDeploy() {
     .map(
       (status) => `
       <tr>
-        <td>${status.repo}</td>
-        <td><span class="pill ${STATE_PILL[status.state] || "unknown"}">${status.state}</span></td>
-        <td>${status.environment || "—"} ${status.protected ? "🔒" : ""}</td>
+        <td>${escapeHtml(status.repo)}</td>
+        <td><span class="pill ${STATE_PILL[status.state] || "unknown"}">${escapeHtml(status.state)}</span></td>
+        <td>${escapeHtml(status.environment || "—")} ${status.protected ? "🔒" : ""}</td>
         <td>${status.has_dry_run_gate ? "✓" : "✗"}</td>
-        <td>${status.wave ?? "—"}</td>
-        <td class="muted">${(status.reasons || []).join("; ") || "—"}</td>
+        <td>${escapeHtml(status.wave ?? "—")}</td>
+        <td class="muted">${escapeHtml((status.reasons || []).join("; ") || "—")}</td>
       </tr>`,
     )
     .join("");
@@ -729,14 +733,14 @@ async function renderOnboard() {
           const tpls = Object.entries(s.templates || {})
             .map(
               ([tn, t]) =>
-                `<span class="pill ${t.default ? "configured" : ""}">${tn}<span class="muted"> · ${t.framework || ""}</span></span>`,
+                `<span class="pill ${t.default ? "configured" : ""}">${escapeHtml(tn)}<span class="muted"> · ${escapeHtml(t.framework || "")}</span></span>`,
             )
             .join(" ");
           return `<div class="weave-card">
-            <div class="weave-card-head"><strong>${k}</strong>
-              ${s.docs_url ? `<a class="button-link" href="${s.docs_url}" target="_blank" rel="noreferrer">repo</a>` : ""}</div>
-            <p class="muted">${s.description || ""}</p>
-            <p><code>${s.command}</code></p>
+            <div class="weave-card-head"><strong>${escapeHtml(k)}</strong>
+              ${s.docs_url ? `<a class="button-link" href="${escapeHtml(safeHref(s.docs_url))}" target="_blank" rel="noreferrer">repo</a>` : ""}</div>
+            <p class="muted">${escapeHtml(s.description || "")}</p>
+            <p><code>${escapeHtml(s.command)}</code></p>
             <div>${tpls}</div>
           </div>`;
         })
@@ -744,7 +748,9 @@ async function renderOnboard() {
     : '<p class="muted">No starters defined in this document.</p>';
 
   const starterSel = wq("#onboard-starter");
-  starterSel.innerHTML = keys.map((k) => `<option value="${k}">${k}</option>`).join("");
+  starterSel.innerHTML = keys
+    .map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`)
+    .join("");
   fillTemplateOptions();
 }
 
@@ -757,7 +763,7 @@ function fillTemplateOptions() {
   }
   const entries = Object.entries(starter.templates || {});
   tsel.innerHTML = entries
-    .map(([tn]) => `<option value="${tn}" ${tn === starter.default_template ? "selected" : ""}>${tn}</option>`)
+    .map(([tn]) => `<option value="${escapeHtml(tn)}" ${tn === starter.default_template ? "selected" : ""}>${escapeHtml(tn)}</option>`)
     .join("");
 }
 
@@ -773,9 +779,11 @@ async function createApp() {
   statusEl.className = "weave-save-status saving";
   let result;
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (weaveState.hash) headers["X-Weave-Base-Hash"] = weaveState.hash;
     result = await getJson("/api/weave/create-app", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         name,
         starter: wq("#onboard-starter").value,
@@ -787,14 +795,19 @@ async function createApp() {
     statusEl.className = "weave-save-status error";
     return;
   }
+  if (result.conflict) {
+    statusEl.textContent = "conflict — file changed on disk; reload to merge";
+    statusEl.className = "weave-save-status error";
+    return;
+  }
   if (result.saved) {
     statusEl.textContent = `registered ${result.repo} ✓`;
     statusEl.className = "weave-save-status saved";
     wq("#onboard-result").innerHTML = `
       <div class="weave-card">
         <p><strong>Next:</strong> run this to scaffold the project files:</p>
-        <pre>${result.command}</pre>
-        <p class="muted">Registered into <code>coasys.weave.yml</code> — open the Topology tab to see <strong>${result.repo}</strong> in the graph.</p>
+        <pre>${escapeHtml(result.command)}</pre>
+        <p class="muted">Registered into <code>coasys.weave.yml</code> — open the Topology tab to see <strong>${escapeHtml(result.repo)}</strong> in the graph.</p>
       </div>`;
     renderIssues(result.issues);
     // Refresh model so topology/schema reflect the new app.
@@ -856,7 +869,7 @@ document.querySelectorAll(".nav-button").forEach((node) => {
   node.addEventListener("click", () => {
     if (node.dataset.view === "weave" && !weaveState.loaded) {
       loadWeave().catch((error) => {
-        wq("#weave-issues").innerHTML = `<div class="weave-issue error">${error.message}</div>`;
+        wq("#weave-issues").innerHTML = `<div class="weave-issue error">${escapeHtml(error.message)}</div>`;
       });
     }
   });
