@@ -276,6 +276,60 @@ def test_execute_deploy_requires_passing_dry_run(app_config, monkeypatch) -> Non
     assert repo["deploy_status"] == "deploy_executed"
 
 
+def test_deploy_gate_remains_visible_beyond_global_500_run_window(
+    app_config,
+    monkeypatch,
+) -> None:  # type: ignore[no-untyped-def]
+    metadata = make_repo_metadata("demo")
+    local_path = app_config.workspace.repos_dir / "demo"
+    local_path.mkdir(parents=True)
+    app_config.repos["demo"] = RepoOverride(
+        playbooks={
+            "deploy": OperationPlaybook(
+                commands=["echo deploy"],
+                dry_run_commands=["echo dry-run"],
+            )
+        }
+    )
+    ops = CoasysOps(config=app_config, github=FakeGitHub([metadata]))
+    ops.store.upsert_repo(
+        RepoSnapshot(
+            metadata=metadata,
+            tier="active",
+            local_path=local_path,
+            exists=True,
+            commands={"validation": [], "build": [], "start": [], "deploy": []},
+            validation_status="passed",
+        )
+    )
+
+    def fake_run_command(command, cwd, timeout_seconds):  # type: ignore[no-untyped-def]
+        return CommandResult(
+            command=command,
+            cwd=cwd,
+            exit_code=0,
+            stdout="ok\n",
+            stderr="",
+            started_at=now_iso(),
+            finished_at=now_iso(),
+        )
+
+    monkeypatch.setattr("coasys_ops.ops.run_command", fake_run_command)
+
+    dry_run = ops.run_profile("demo", "deploy", dry_run=True)
+    assert dry_run["status"] == "dry_run_passed"
+    for _ in range(600):
+        ops.store.create_run("newer-repo", "profile", "deploy", [["true"]])
+
+    repo = ops.get_repo("demo")
+    assert repo is not None
+    assert repo["deploy_status"] == "deploy_ready"
+    assert repo["deploy_reason"] == "deploy dry run passed; explicit execution is still required"
+
+    deploy = ops.run_profile("demo", "deploy", execute=True)
+    assert deploy["status"] == "deploy_executed"
+
+
 def test_configured_start_dry_run_records_start_status(app_config, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     metadata = make_repo_metadata("demo")
     local_path = app_config.workspace.repos_dir / "demo"

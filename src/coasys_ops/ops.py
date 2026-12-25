@@ -14,6 +14,10 @@ from .models import RepoMetadata, RepoSnapshot, now_iso
 from .store import Store
 
 
+class RepoNotFoundError(ValueError):
+    """Raised when a repository cannot be found for an operator action."""
+
+
 class CoasysOps:
     def __init__(
         self,
@@ -291,7 +295,7 @@ class CoasysOps:
         for repo in repos:
             if repo.name == name:
                 return self.sync_repos([repo], clone=clone)[0]
-        raise ValueError(f"Repository {name!r} was not found in github.com/{org}")
+        raise RepoNotFoundError(f"Repository {name!r} was not found in github.com/{org}")
 
     def sync_repos(self, repos: list[RepoMetadata], clone: bool = True) -> list[dict[str, Any]]:
         synced: list[dict[str, Any]] = []
@@ -344,7 +348,7 @@ class CoasysOps:
     def validate_repo(self, name: str, execute_detected: bool = False) -> dict[str, Any]:
         row = self.store.get_repo(name)
         if row is None:
-            raise ValueError(f"Repository {name!r} was not found; sync it first")
+            raise RepoNotFoundError(f"Repository {name!r} was not found; sync it first")
 
         metadata = self._metadata_from_row(row)
         override = self.config.override_for(name)
@@ -405,7 +409,7 @@ class CoasysOps:
             raise ValueError("--dry-run and --execute are mutually exclusive")
         row = self.store.get_repo(name)
         if row is None:
-            raise ValueError(f"Repository {name!r} has not been synced")
+            raise RepoNotFoundError(f"Repository {name!r} has not been synced")
 
         override = self.config.override_for(name)
         local_path = self._repo_path(name)
@@ -683,16 +687,10 @@ class CoasysOps:
         return decorated
 
     def _latest_run_for_profile(self, repo_name: str, profile: str) -> dict[str, Any] | None:
-        for run in self.store.list_runs(limit=500):
-            if run["repo_name"] == repo_name and run["profile"] == profile:
-                return run
-        return None
+        return self.store.latest_run_for_profile(repo_name, profile)
 
     def _latest_dry_run(self, repo_name: str) -> dict[str, Any] | None:
-        for run in self.store.list_runs(limit=500):
-            if run["repo_name"] == repo_name and run["status"].startswith("dry_run_"):
-                return run
-        return None
+        return self.store.latest_dry_run(repo_name)
 
     def _last_profile_status(self, repo_name: str, profile: str, status: str) -> bool:
         run = self._latest_run_for_profile(repo_name, profile)

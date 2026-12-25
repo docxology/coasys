@@ -10,6 +10,19 @@ The local dashboard has no authentication layer. Keep it bound to
 `127.0.0.1`. See the [API surfaces index](api/README.md) for Weave routes
 and internal Python interfaces.
 
+## Browser security
+
+Mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) are rejected with HTTP
+`403` when their `Origin` or `Referer` does not match the request `Host`, or
+when `Host` is not a loopback host (`127.0.0.1`, `localhost`, or `::1`) or an
+explicitly configured bind host. This blocks both ordinary cross-origin requests
+and DNS-rebinding requests whose `Origin` and `Host` both name an attacker
+domain.
+
+Every response includes a `Content-Security-Policy` header that restricts
+scripts, styles, images, frames, and base URLs to the dashboard origin (with
+inline styles allowed).
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -98,7 +111,7 @@ curl -X POST 'http://127.0.0.1:5050/api/repos/ad4m/validate?execute_detected=fal
 ```
 
 Validation with `execute_detected=true` can run detected commands beyond
-automatic checks. Use it intentionally.
+automatic checks. Use it intentionally. Unknown repositories return `404`.
 
 ## Run Profile
 
@@ -114,6 +127,7 @@ Parameters:
 | `dry_run` | boolean | Run readiness commands for the configured playbook. |
 | `execute` | boolean | Run configured commands. Mutually exclusive with `dry_run`. |
 
+Unknown repositories return `404`, matching the other per-repository actions.
 Invalid profile requests return `400`, including:
 
 - gated profile without explicit playbook,

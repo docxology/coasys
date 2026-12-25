@@ -61,6 +61,10 @@ uv run coasys serve --host 127.0.0.1 --port 5050
 
 Open `http://127.0.0.1:5050`.
 
+`coasys serve` binds to loopback by default and refuses non-loopback hosts
+unless `--unsafe-remote-bind` is passed. Do not enable that flag unless the
+unauthenticated dashboard is intentionally exposed on a trusted network.
+
 If a detached dashboard was started with `screen`, stop it with:
 
 ```bash
@@ -80,5 +84,6 @@ uv run coasys report --output workspace/state/REPORT.md
 ```
 
 Compare the fresh report with the [recorded handoff snapshot](archive/HANDOFF_SNAPSHOT.md).
-The one-command gate asserts the recorded clone counts. Run native tests and
-lint alone when verifying a fresh checkout.
+When exact fleet totals are required, set the `COASYS_EXPECTED_*` overrides
+documented in the [release checklist](RELEASE_CHECKLIST.md). Run native tests
+and lint alone when verifying a fresh checkout.

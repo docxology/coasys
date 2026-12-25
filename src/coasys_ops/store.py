@@ -71,6 +71,10 @@ class Store:
                     output_tail TEXT NOT NULL,
                     log_path TEXT
                 );
+                CREATE INDEX IF NOT EXISTS ix_runs_repo_profile_id
+                    ON runs (repo_name, profile, id);
+                CREATE INDEX IF NOT EXISTS ix_runs_repo_status_id
+                    ON runs (repo_name, status, id);
                 """
             )
 
@@ -219,23 +223,46 @@ class Store:
                 (status, exit_code, now_iso(), output_tail, log_path, run_id),
             )
 
-    def get_run(self, run_id: int) -> dict[str, Any] | None:
-        with self.connect() as connection:
-            row = connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
-        if not row:
-            return None
+    @staticmethod
+    def _run_from_row(row: sqlite3.Row) -> dict[str, Any]:
         data = dict(row)
         data["commands"] = json.loads(data.pop("commands_json"))
         return data
+
+    def get_run(self, run_id: int) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return self._run_from_row(row) if row else None
 
     def list_runs(self, limit: int = 100) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
                 "SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
-        runs: list[dict[str, Any]] = []
-        for row in rows:
-            data = dict(row)
-            data["commands"] = json.loads(data.pop("commands_json"))
-            runs.append(data)
-        return runs
+        return [self._run_from_row(row) for row in rows]
+
+    def latest_run_for_profile(self, repo_name: str, profile: str) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM runs
+                WHERE repo_name = ? AND profile = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (repo_name, profile),
+            ).fetchone()
+        return self._run_from_row(row) if row else None
+
+    def latest_dry_run(self, repo_name: str) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM runs
+                WHERE repo_name = ? AND status LIKE 'dry\\_run\\_%' ESCAPE '\\'
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (repo_name,),
+            ).fetchone()
+        return self._run_from_row(row) if row else None

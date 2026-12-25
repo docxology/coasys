@@ -191,4 +191,9 @@ def serve(
             "anyone who can reach this interface can run repository commands.",
             err=True,
         )
-    uvicorn.run(create_app(Path.cwd()), host=host, port=port)
+    allowed_hosts = None if _is_loopback_host(host) else [host]
+    uvicorn.run(
+        create_app(Path.cwd(), allowed_hosts=allowed_hosts),
+        host=host,
+        port=port,
+    )

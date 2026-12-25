@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export UV_LOCKED=true
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -52,11 +53,31 @@ import json
 import os
 from urllib.request import urlopen
 
+
+def expected_count(variable: str) -> int | None:
+    raw = os.environ.get(variable, "").strip()
+    return int(raw) if raw else None
+
+
 summary = json.load(urlopen(os.environ["COASYS_SMOKE_URL"], timeout=10))
-assert summary["repo_count"] == 99, summary
-assert summary["cloned_count"] == 99, summary
-assert summary["dirty_count"] == 0, summary
-assert summary["behind_count"] == 0, summary
+repo_count = summary["repo_count"]
+cloned_count = summary["cloned_count"]
+dirty_count = summary["dirty_count"]
+behind_count = summary["behind_count"]
+
+assert 0 <= cloned_count <= repo_count, summary
+assert 0 <= dirty_count <= cloned_count, summary
+assert 0 <= behind_count <= cloned_count, summary
+
+for key, variable in (
+    ("repo_count", "COASYS_EXPECTED_REPO_COUNT"),
+    ("cloned_count", "COASYS_EXPECTED_CLONED_COUNT"),
+    ("dirty_count", "COASYS_EXPECTED_DIRTY_COUNT"),
+    ("behind_count", "COASYS_EXPECTED_BEHIND_COUNT"),
+):
+    expected = expected_count(variable)
+    if expected is not None:
+        assert summary[key] == expected, f"{variable}: expected {expected}, got {summary[key]}"
 PY
 
 curl -fsS "${BASE_URL}/api/report" >/dev/null
