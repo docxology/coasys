@@ -10,6 +10,8 @@ from coasys_ops.config import AppConfig, OperationPlaybook, RepoOverride, Worksp
 from coasys_ops.models import RepoSnapshot
 from coasys_ops.store import Store
 
+_TEST_BASE_URL = "http://127.0.0.1:5050"
+
 
 def test_api_lists_repos_and_runs(tmp_path: Path) -> None:
     config = AppConfig(
@@ -33,7 +35,7 @@ def test_api_lists_repos_and_runs(tmp_path: Path) -> None:
     )
 
     app = create_app(tmp_path)
-    client = TestClient(app)
+    client = TestClient(app, base_url=_TEST_BASE_URL)
 
     repos = client.get("/api/repos")
     assert repos.status_code == 200
@@ -69,7 +71,7 @@ def test_api_lists_repos_and_runs(tmp_path: Path) -> None:
 
 def test_api_returns_404_for_unknown_repo(tmp_path: Path) -> None:
     app = create_app(tmp_path)
-    client = TestClient(app)
+    client = TestClient(app, base_url=_TEST_BASE_URL)
 
     response = client.get("/api/repos/nope")
 
@@ -127,7 +129,7 @@ repos:
     )
 
     app = create_app(tmp_path)
-    client = TestClient(app)
+    client = TestClient(app, base_url=_TEST_BASE_URL)
 
     response = client.post("/api/repos/demo/run/deploy", params={"dry_run": True})
 
@@ -145,7 +147,7 @@ def _seed_weave(tmp_path: Path) -> Path:
 def test_weave_onboard_create_app_registers_and_persists(tmp_path: Path) -> None:
     """Backend the dashboard Onboard tab drives: scaffold + register + save."""
     weave_file = _seed_weave(tmp_path)
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
 
     # Onboard tab loads starters to populate the form.
     starters = client.get("/api/weave/starters").json()["starters"]
@@ -172,14 +174,14 @@ def test_weave_onboard_create_app_registers_and_persists(tmp_path: Path) -> None
 
 def test_weave_onboard_create_app_requires_name(tmp_path: Path) -> None:
     _seed_weave(tmp_path)
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
     assert client.post("/api/weave/create-app", json={"name": "  "}).status_code == 400
 
 
 def test_weave_save_rejects_stale_base_hash(tmp_path: Path) -> None:
     """Optimistic concurrency: a save built on an out-of-date file is refused."""
     weave_file = _seed_weave(tmp_path)
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
 
     payload = client.get("/api/weave/document").json()
     document = payload["document"]
@@ -207,7 +209,7 @@ def test_weave_save_rejects_stale_base_hash(tmp_path: Path) -> None:
 
 
 def test_api_rejects_cross_origin_mutating_requests(tmp_path: Path) -> None:
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
 
     foreign_origin = client.post(
         "/api/operate",
@@ -231,15 +233,39 @@ def test_api_rejects_cross_origin_mutating_requests(tmp_path: Path) -> None:
     assert foreign_weave.status_code == 403
 
     same_origin = client.post(
-        "/api/operate",
-        params={"clone": False, "validate": False},
-        headers={"Origin": "http://testserver"},
+        "/api/weave/validate",
+        json={},
+        headers={"Origin": _TEST_BASE_URL},
     )
     assert same_origin.status_code == 200
 
 
+def test_api_rejects_dns_rebinding_and_accepts_loopback_hosts(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+
+    rebound = TestClient(app, base_url="http://evil.example:5050").post(
+        "/api/weave/validate",
+        json={},
+        headers={"Origin": "http://evil.example:5050"},
+    )
+    assert rebound.status_code == 403
+
+    loopback_client = TestClient(app, base_url=_TEST_BASE_URL)
+    for host, origin in (
+        ("127.0.0.1:5050", "http://127.0.0.1:5050"),
+        ("localhost:5050", "http://localhost:5050"),
+        ("[::1]:5050", "http://[::1]:5050"),
+    ):
+        response = loopback_client.post(
+            "/api/weave/validate",
+            json={},
+            headers={"Host": host, "Origin": origin},
+        )
+        assert response.status_code == 200
+
+
 def test_api_sets_content_security_policy(tmp_path: Path) -> None:
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
 
     response = client.get("/")
 
@@ -255,7 +281,7 @@ def test_api_returns_404_for_unknown_repo_sync_and_validate(
         return []
 
     monkeypatch.setattr("coasys_ops.ops.GitHubClient.list_org_repos", no_org_repos)
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
 
     synced = client.post("/api/repos/definitely-not-a-repo/sync")
     validated = client.post("/api/repos/definitely-not-a-repo/validate")
@@ -266,9 +292,43 @@ def test_api_returns_404_for_unknown_repo_sync_and_validate(
     assert "not found" in validated.json()["detail"]
 
 
+def test_api_run_profile_returns_404_for_unknown_repo_and_400_for_gating(
+    tmp_path: Path,
+) -> None:
+    config = AppConfig(
+        root=tmp_path,
+        org="coasys",
+        workspace=WorkspaceConfig(
+            repos_dir=tmp_path / "workspace/repos",
+            state_dir=tmp_path / "workspace/state",
+        ),
+    )
+    local_path = config.workspace.repos_dir / "demo"
+    local_path.mkdir(parents=True)
+    store = Store(config.workspace.state_dir / "coasys.sqlite3")
+    store.upsert_repo(
+        RepoSnapshot(
+            metadata=make_repo_metadata("demo"),
+            tier="active",
+            local_path=local_path,
+            exists=True,
+            validation_status="passed",
+        )
+    )
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
+
+    unknown = client.post("/api/repos/definitely-not-a-repo/run/deploy", params={"dry_run": True})
+    gated = client.post("/api/repos/demo/run/deploy", params={"dry_run": True})
+
+    assert unknown.status_code == 404
+    assert "not been synced" in unknown.json()["detail"]
+    assert gated.status_code == 400
+    assert "explicit playbook" in gated.json()["detail"]
+
+
 def test_weave_create_app_rejects_stale_base_hash(tmp_path: Path) -> None:
     weave_file = _seed_weave(tmp_path)
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL)
 
     stale_hash = client.get("/api/weave/document").json()["hash"]
     weave_file.write_text(weave_file.read_text() + "\n# hand edit\n")

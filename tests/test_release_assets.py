@@ -13,16 +13,23 @@ def test_release_verification_script_is_dry_run_only_and_self_checking() -> None
     assert os.access(script, os.X_OK)
     text = script.read_text(encoding="utf-8")
     for expected in [
+        "export UV_LOCKED=true",
         "uv run --extra dev ruff check .",
         "uv run --extra dev pytest -q",
         "git diff --check",
         "uv run coasys status",
         "uv run coasys report --output workspace/state/REPORT.md",
         "uv run coasys serve --host 127.0.0.1",
+        "COASYS_EXPECTED_REPO_COUNT",
+        "COASYS_EXPECTED_CLONED_COUNT",
+        "COASYS_EXPECTED_DIRTY_COUNT",
+        "COASYS_EXPECTED_BEHIND_COUNT",
         "/api/summary",
         "/api/report",
     ]:
         assert expected in text
+    assert 'summary["repo_count"] == 99' not in text
+    assert 'summary["cloned_count"] == 99' not in text
     assert "--execute-deploy" not in text
     assert "?execute=true" not in text
 

@@ -138,3 +138,8 @@ uv run coasys serve --host 127.0.0.1 --port 5050
 
 Open `http://127.0.0.1:5050` for the local dashboard. Stop it with Ctrl-C.
 
+`--host` defaults to `127.0.0.1`. Because the dashboard has no authentication,
+`serve` refuses non-loopback hosts unless `--unsafe-remote-bind` is passed.
+That flag prints a warning before exposing repository command endpoints to the
+network.
+

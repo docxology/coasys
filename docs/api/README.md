@@ -12,13 +12,18 @@ The dashboard uses [these route handlers](../../src/coasys_ops/api.py) to read,
 validate, and save the local configuration. See [the language guide](../WEAVE_LANGUAGE.md)
 for the configuration model.
 
+Mutating HTTP requests require a loopback (`127.0.0.1`, `localhost`, `::1`) or
+explicitly allowed `Host` and matching `Origin`/`Referer`; otherwise they return
+HTTP 403. Responses carry the dashboard `Content-Security-Policy`; see
+[browser security](../API.md#browser-security).
+
 | Route | Contract |
 | --- | --- |
 | `GET /api/weave/document` | Returns the local document mapping, validation issues, targets, and current file hash. |
 | `POST /api/weave/validate` | Parses the supplied document and returns `ok` and `issues`. A parse failure includes `parse_error`. This route does not save. |
 | `POST /api/weave/document` | Validates before saving. Read the `ok` and `saved` fields for the outcome. With `X-Weave-Base-Hash`, a changed on-disk hash returns `conflict` and `current_hash` without saving. The conflict is reported in the response body. |
 | `GET /api/weave/starters` | Returns the configured starter definitions keyed by name. |
-| `POST /api/weave/create-app` | Validates and saves a local app registration and returns the proposed scaffold command as text. The HTTP handler does not run it. A missing name or invalid starter request returns HTTP 400. |
+| `POST /api/weave/create-app` | Validates and saves a local app registration and returns the proposed scaffold command as text. The HTTP handler does not run it. A missing name or invalid starter request returns HTTP 400. With `X-Weave-Base-Hash`, a changed on-disk hash returns `conflict` and `current_hash` without saving. |
 | `GET /api/weave/schema` | Returns the Weave document JSON Schema. |
 | `GET /api/weave/graph` | Returns the dependency graph as JSON. |
 | `GET /api/weave/graph.mmd` | Returns the dependency graph as Mermaid text. |

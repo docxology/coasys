@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import ipaddress
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .ops import CoasysOps
+from .ops import CoasysOps, RepoNotFoundError
 from .weave.deploy import deploy_readiness as weave_deploy_readiness
 from .weave.export import json_schema as weave_json_schema
 from .weave.export import operation_plan as weave_operation_plan
@@ -29,6 +31,31 @@ _CONTENT_SECURITY_POLICY = (
 )
 
 
+def _hostname_from_header(value: str) -> str | None:
+    value = value.strip()
+    if not value or any(character in value for character in "/?#@\\"):
+        return None
+    try:
+        parsed = urlsplit(f"//{value}")
+    except ValueError:
+        return None
+    if parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+        return None
+    return parsed.hostname.rstrip(".") if parsed.hostname else None
+
+
+def _host_allowed(request: Request, allowed_hosts: frozenset[str]) -> bool:
+    hostname = _hostname_from_header(request.headers.get("host", ""))
+    if hostname is None:
+        return False
+    if hostname == "localhost" or hostname in allowed_hosts:
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
 def _same_origin(request: Request) -> bool:
     """Reject browser requests whose Origin/Referer names another site."""
     host = request.headers.get("host", "")
@@ -45,19 +72,29 @@ def _public_repo(repo: dict[str, object]) -> dict[str, object]:
     return public
 
 
-def create_app(root: Path | None = None) -> FastAPI:
+def create_app(
+    root: Path | None = None,
+    *,
+    allowed_hosts: Iterable[str] | None = None,
+) -> FastAPI:
     ops = CoasysOps(root=root)
     app = FastAPI(title="Coasys Ops Dashboard", version="0.1.0")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    configured_hosts = frozenset(
+        host.strip().lower().strip("[]") for host in allowed_hosts or () if host.strip()
+    )
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
-        if request.method not in _SAFE_METHODS and not _same_origin(request):
-            return JSONResponse(
+        if request.method not in _SAFE_METHODS and (
+            not _host_allowed(request, configured_hosts) or not _same_origin(request)
+        ):
+            response: Response = JSONResponse(
                 status_code=403,
-                content={"detail": "Cross-origin request rejected"},
+                content={"detail": "Cross-origin or untrusted Host request rejected"},
             )
-        response = await call_next(request)
+        else:
+            response = await call_next(request)
         response.headers.setdefault("Content-Security-Policy", _CONTENT_SECURITY_POLICY)
         return response
 
@@ -117,16 +154,20 @@ def create_app(root: Path | None = None) -> FastAPI:
     def sync_repo(name: str) -> dict[str, object]:
         try:
             repo = ops.sync_repo(name)
-        except ValueError as exc:
+        except RepoNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"repo": _public_repo(repo)}
 
     @app.post("/api/repos/{name}/validate")
     def validate_repo(name: str, execute_detected: bool = False) -> dict[str, object]:
         try:
             repo = ops.validate_repo(name, execute_detected=execute_detected)
-        except ValueError as exc:
+        except RepoNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"repo": _public_repo(repo)}
 
     @app.post("/api/repos/{name}/run/{profile}")
@@ -138,6 +179,8 @@ def create_app(root: Path | None = None) -> FastAPI:
     ) -> dict[str, object]:
         try:
             return {"run": ops.run_profile(name, profile, dry_run=dry_run, execute=execute)}
+        except RepoNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
