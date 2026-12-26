@@ -21,3 +21,6 @@ operations, and verification. The [software manuscript](docs/manuscript/README.m
 describes the design and its evidence.
 
 Released under the [MIT License](LICENSE).
+## Development, tests, and citation
+
+Run the offline test suite with `uv run --no-sync pytest -q` after `uv sync --locked --extra dev`; lint with `uv run --no-sync ruff check .`. CI runs the same checks in `.github/workflows/ci.yml`. Citation metadata is in [`CITATION.cff`](CITATION.cff); version history is in [`CHANGELOG.md`](CHANGELOG.md).
