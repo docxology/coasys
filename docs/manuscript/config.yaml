@@ -18,3 +18,9 @@ render:
     slides: false
     docx: false
     epub: false
+files:
+  - 00_abstract.md
+  - 01_architecture.md
+  - 02_weave.md
+  - 03_verification.md
+  - 99_references.md
