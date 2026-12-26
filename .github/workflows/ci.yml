@@ -25,4 +25,4 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --extra dev
       - run: uv run --extra dev ruff check .
-      - run: uv run --extra dev pytest -q
+      - run: uv run --extra dev pytest -q --cov=coasys_ops --cov-branch --cov-report=term-missing
