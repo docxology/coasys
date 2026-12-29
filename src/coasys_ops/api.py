@@ -10,6 +10,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import __version__
 from .ops import CoasysOps, RepoNotFoundError
 from .weave.deploy import deploy_readiness as weave_deploy_readiness
 from .weave.export import json_schema as weave_json_schema
@@ -78,7 +79,7 @@ def create_app(
     allowed_hosts: Iterable[str] | None = None,
 ) -> FastAPI:
     ops = CoasysOps(root=root)
-    app = FastAPI(title="Coasys Ops Dashboard", version="0.1.0")
+    app = FastAPI(title="Coasys Ops Dashboard", version=__version__)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     configured_hosts = frozenset(
         host.strip().lower().strip("[]") for host in allowed_hosts or () if host.strip()
