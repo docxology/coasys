@@ -357,25 +357,32 @@ class CoasysOps:
             detect_repo(local_path) if local_path.exists() else ([], self._empty_commands())
         )
         ci_status, ci_conclusion = self._latest_ci(metadata)
-        command_specs = self._validation_commands(commands, override, execute_detected)
-        missing_env = [
-            env_name for env_name in override.env_required if not os.environ.get(env_name)
-        ]
+        # Keep the raw detection result for _snapshot_for, which merges it once.
+        command_specs = self._validation_commands(
+            self._merge_configured_commands(commands, override), override, execute_detected
+        )
+        required_env = set(override.env_required)
+        for spec in command_specs:
+            required_env.update(spec.get("env_required", []))
+        missing_env = sorted(key for key in required_env if not os.environ.get(key))
 
         command_failed = False
-        command_blocked = False
-        if command_specs and missing_env:
-            command_blocked = True
-        elif command_specs:
-            run = self._run_command_batch(
-                repo_name=name,
-                kind="validation",
-                profile="validate",
-                commands=[spec["command"] for spec in command_specs],
-                timeout_seconds=self._timeout_for(override),
-                cwd=local_path,
-            )
-            command_failed = run["status"] == "failed"
+        command_blocked = bool(command_specs) and (bool(missing_env) or not local_path.is_dir())
+        if command_specs and not command_blocked:
+            for cwd, timeout, batch in self._validation_batches(
+                name, local_path, override, command_specs
+            ):
+                run = self._run_command_batch(
+                    repo_name=name,
+                    kind="validation",
+                    profile="validate",
+                    commands=batch,
+                    timeout_seconds=timeout,
+                    cwd=cwd,
+                )
+                if run["status"] == "failed":
+                    command_failed = True
+                    break
 
         snapshot = self._snapshot_for(
             metadata,
@@ -824,11 +831,37 @@ class CoasysOps:
         )
         selected: list[dict[str, Any]] = []
         for spec in commands.get("validation", []):
-            if spec.get("source") == "coasys.yml" and spec.get("automatic"):
-                selected.append(spec)
-            elif spec.get("automatic") or should_execute_detected:
+            if spec.get("automatic") is True or (
+                spec.get("source") != "coasys.yml" and should_execute_detected
+            ):
                 selected.append(spec)
         return selected
+
+    def _validation_batches(
+        self,
+        name: str,
+        local_path: Path,
+        override: RepoOverride,
+        specs: list[dict[str, Any]],
+    ) -> list[tuple[Path, int, list[list[str]]]]:
+        # Detected commands and legacy validation_commands share repository defaults.
+        # Each configured playbook has its own directory and timeout.
+        groups: dict[str | None, list[list[str]]] = {}
+        for spec in specs:
+            profile = spec["kind"] if spec.get("configured") else None
+            groups.setdefault(profile, []).append(spec["command"])
+
+        # Resolve every working directory before starting the first batch.
+        batches = []
+        for profile, commands in groups.items():
+            if profile is None:
+                cwd = local_path
+                timeout = self._timeout_for(override)
+            else:
+                cwd = self._profile_cwd(name, profile, local_path)
+                timeout = self._timeout_for_profile(name, profile, override)
+            batches.append((cwd, timeout, commands))
+        return batches
 
     def _profile_commands(
         self,

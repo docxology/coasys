@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from conftest import make_repo_metadata
 from typer.testing import CliRunner
 
@@ -9,6 +10,8 @@ from coasys_ops.cli import app
 from coasys_ops.config import AppConfig, WorkspaceConfig
 from coasys_ops.models import RepoSnapshot
 from coasys_ops.store import Store
+
+pytestmark = pytest.mark.usefixtures("project_root")
 
 
 def test_cli_status_and_report_commands(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
+import shlex
+import sys
 from pathlib import Path
 
+import pytest
 from conftest import make_repo_metadata
 from fastapi.testclient import TestClient
 
@@ -9,6 +13,8 @@ from coasys_ops.api import create_app
 from coasys_ops.config import AppConfig, OperationPlaybook, RepoOverride, WorkspaceConfig
 from coasys_ops.models import RepoSnapshot
 from coasys_ops.store import Store
+
+pytestmark = pytest.mark.usefixtures("project_root")
 
 _TEST_BASE_URL = "http://127.0.0.1:5050"
 
@@ -350,3 +356,34 @@ def test_weave_create_app_rejects_stale_base_hash(tmp_path: Path) -> None:
         headers={"X-Weave-Base-Hash": fresh_hash},
     ).json()
     assert ok["saved"] is True
+
+
+@pytest.mark.parametrize("working_dir", [".", "missing-subdirectory"])
+def test_api_reports_failed_automatic_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, working_dir: str
+) -> None:
+    monkeypatch.setattr("coasys_ops.ops.GitHubClient.latest_workflow_run", lambda *_: None)
+    command = shlex.join([sys.executable, "-c", "raise SystemExit(7)"])
+    playbook = {"commands": [command], "automatic": True, "working_dir": working_dir}
+    config = {"repos": {"demo": {"playbooks": {"validate": playbook}}}}
+    (tmp_path / "coasys.yml").write_text(json.dumps(config), encoding="utf-8")
+    local_path = tmp_path / "workspace/repos/demo"
+    local_path.mkdir(parents=True)
+    store = Store(tmp_path / "workspace/state/coasys.sqlite3")
+    store.upsert_repo(
+        RepoSnapshot(
+            metadata=make_repo_metadata("demo"),
+            tier="active",
+            local_path=local_path,
+            exists=True,
+            validation_status="passed",
+        )
+    )
+
+    with TestClient(create_app(tmp_path), base_url=_TEST_BASE_URL) as client:
+        response = client.post("/api/repos/demo/validate")
+        assert response.status_code == 200
+        assert response.json()["repo"]["validation_status"] == "failed"
+        record = client.get("/api/repos/demo").json()
+        assert record["repo"]["validation_status"] == "failed"
+        assert [run["status"] for run in record["runs"]] == ["failed"]

@@ -3,8 +3,10 @@
 Tests live under `tests/` and run with:
 
 ```bash
-uv run --extra dev pytest -q
+uv run --locked --extra dev pytest -q
 ```
 
-CI in `.github/workflows/` invokes the test suite. Keep tests deterministic,
-offline, and based on real files or crafted temporary fixtures.
+Use the [local verification commands](../verification.md) for lint, coverage and
+manuscript checks. Hosted runs depend on repository and workflow permissions.
+Keep tests deterministic, offline, and based on real files or crafted temporary
+fixtures.

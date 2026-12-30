@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from conftest import make_repo_metadata
 
-from coasys_ops.config import OperationPlaybook, RepoOverride
+from coasys_ops.config import OperationPlaybook, RepoOverride, load_config
 from coasys_ops.github_api import GitHubClient
 from coasys_ops.gitops import run_command
 from coasys_ops.models import CommandResult, RepoSnapshot, now_iso
@@ -407,6 +407,177 @@ def test_validation_playbook_respects_automatic_flag(app_config, monkeypatch) ->
     result = ops.validate_repo("demo")
 
     assert result["validation_status"] == "passed"
+
+
+def _validation_fixture(app_config, monkeypatch, override):
+    metadata = make_repo_metadata("demo")
+    local = app_config.workspace.repos_dir / "demo"
+    (local / "checks").mkdir(parents=True)
+    (local / "Makefile").write_text("test:\n", encoding="utf-8")
+    app_config.repos["demo"] = override
+    ops = CoasysOps(config=app_config, github=FakeGitHub([metadata]))
+    calls = []
+
+    def record_command(command, cwd, timeout_seconds):
+        calls.append((command, cwd, timeout_seconds))
+        return CommandResult(
+            command=command,
+            cwd=cwd,
+            exit_code=1 if "fail" in command else 0,
+            stdout="",
+            stderr="",
+            started_at=now_iso(),
+            finished_at=now_iso(),
+        )
+
+    monkeypatch.setattr("coasys_ops.ops.run_command", record_command)
+    ops.sync_repos([metadata], clone=False)
+    return ops, local, calls
+
+
+@pytest.mark.parametrize("profile", ["validate", "validation", "test"])
+def test_automatic_validation_uses_playbook_context(app_config, monkeypatch, profile):
+    override = RepoOverride(
+        timeout_seconds=20,
+        validation_commands=["fixture legacy"],
+        playbooks={
+            profile: OperationPlaybook(
+                commands=['fixture "two words"', "fixture check"],
+                automatic=True,
+                working_dir="checks",
+                timeout_seconds=7,
+            ),
+            "build": OperationPlaybook(commands=["fixture build"], automatic=True),
+        },
+    )
+    ops, local, calls = _validation_fixture(app_config, monkeypatch, override)
+    result = ops.validate_repo("demo")
+    assert result["validation_status"] == "passed"
+    assert calls == [
+        (["fixture", "legacy"], local, 20),
+        (["fixture", "two words"], (local / "checks").resolve(), 7),
+        (["fixture", "check"], (local / "checks").resolve(), 7),
+    ]
+    # Detection plus the legacy command and two playbook commands, each stored once.
+    assert len(result["commands"]["validation"]) == 4
+    assert all(run["status"] == "passed" for run in ops.list_runs())
+
+
+def test_automatic_validation_loads_two_fleet_playbooks(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\n", encoding="utf-8")
+    (tmp_path / "coasys.yml").write_text(
+        """
+repos:
+  demo:
+    timeout_seconds: 30
+    playbooks:
+      validate:
+        automatic: true
+        working_dir: checks
+        commands: fixture lint
+        timeout_seconds: 9
+        env_required: [COASYS_FIXTURE_READY]
+      test:
+        automatic: true
+        working_dir: tests
+        commands: fixture test
+      validation:
+        automatic: false
+        commands: fixture manual
+        env_required: [COASYS_MANUAL_ONLY]
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("COASYS_FIXTURE_READY", "yes")
+    monkeypatch.delenv("COASYS_MANUAL_ONLY", raising=False)
+    config = load_config(tmp_path)
+    ops, local, calls = _validation_fixture(config, monkeypatch, config.override_for("demo"))
+    (local / "tests").mkdir()
+
+    result = ops.operate_fleet(clone=False, validate=True)
+    assert result["validated_count"] == 1
+    assert ops.summary()["statuses"] == {"passed": 1}
+    assert calls == [
+        (["fixture", "lint"], (local / "checks").resolve(), 9),
+        (["fixture", "test"], (local / "tests").resolve(), 30),
+    ]
+    assert len(ops.list_runs()) == 2
+
+
+def test_automatic_validation_checks_required_names_before_any_commands(app_config, monkeypatch):
+    missing = "COASYS_FIXTURE_REQUIRED"
+    monkeypatch.delenv(missing, raising=False)
+    override = RepoOverride(
+        validation_commands=["fixture legacy"],
+        playbooks={
+            "validate": OperationPlaybook(
+                commands=["fixture check"], automatic=True, env_required=[missing]
+            )
+        },
+    )
+    ops, _, calls = _validation_fixture(app_config, monkeypatch, override)
+    result = ops.validate_repo("demo", execute_detected=True)
+    assert result["validation_status"] == "blocked"
+    assert result["last_error"] == f"Missing required environment: {missing}"
+    assert not calls
+    assert not ops.list_runs()
+
+
+def test_automatic_validation_keeps_manual_playbooks_separate(app_config, monkeypatch):
+    override = RepoOverride(
+        playbooks={
+            "test": OperationPlaybook(commands=["fixture manual"], automatic=False),
+            "validate": OperationPlaybook(commands=["fixture check"], automatic=True),
+        }
+    )
+    ops, _, calls = _validation_fixture(app_config, monkeypatch, override)
+    ops.validate_repo("demo", execute_detected=True)
+    assert [call[0] for call in calls] == [["make", "test"], ["fixture", "check"]]
+    calls.clear()
+    override.do_not_run_automatically = True
+    ops.validate_repo("demo", execute_detected=True)
+    assert not calls
+
+
+def test_automatic_validation_skips_missing_checkout(app_config, monkeypatch):
+    override = RepoOverride(
+        playbooks={"validate": OperationPlaybook(commands=["fixture check"], automatic=True)}
+    )
+    ops, local, calls = _validation_fixture(app_config, monkeypatch, override)
+    local.rename(local.with_name("moved"))
+    result = ops.validate_repo("demo")
+    assert result["validation_status"] == "missing"
+    assert not calls
+    assert not ops.list_runs()
+
+
+def test_automatic_validation_stops_after_failure(app_config, monkeypatch):
+    override = RepoOverride(
+        playbooks={
+            "validate": OperationPlaybook(commands=["fixture fail"], automatic=True),
+            "test": OperationPlaybook(commands=["fixture later"], automatic=True),
+        }
+    )
+    ops, _, calls = _validation_fixture(app_config, monkeypatch, override)
+    result = ops.validate_repo("demo")
+    assert result["validation_status"] == "failed"
+    assert [call[0] for call in calls] == [["fixture", "fail"]]
+    assert ops.list_runs()[0]["status"] == "failed"
+
+
+def test_automatic_validation_rejects_escaping_directory_before_launch(app_config, monkeypatch):
+    override = RepoOverride(
+        validation_commands=["fixture legacy"],
+        playbooks={
+            "validate": OperationPlaybook(
+                commands=["fixture check"], automatic=True, working_dir="../outside"
+            )
+        },
+    )
+    ops, _, calls = _validation_fixture(app_config, monkeypatch, override)
+    with pytest.raises(ValueError, match="working_dir escapes repository"):
+        ops.validate_repo("demo")
+    assert not calls
 
 
 def test_run_command_missing_executable_returns_127(tmp_path: Path) -> None:

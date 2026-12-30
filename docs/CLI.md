@@ -55,6 +55,13 @@ If no selector is supplied, validation defaults to the `core` tier. Validation
 always inspects Git state, local checkout availability, detected stacks,
 detected commands, and latest CI metadata when available.
 
+Validation includes `validation_commands` and the `validate`, `validation` and
+`test` playbooks explicitly marked `automatic: true`. Missing required
+environment variables block the selected commands before the first batch.
+Each automatic playbook uses its own working directory and timeout.
+`do_not_run_automatically` suppresses all validation commands, including
+detected commands. `--execute-detected` does not enable manual playbooks.
+
 Detected package/build/test commands run only when:
 
 - the command is marked automatic by detection, such as `cargo metadata`, or

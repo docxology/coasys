@@ -97,7 +97,7 @@ playbooks:
 | `env_required` | Env vars required for this playbook. |
 | `working_dir` | Subdirectory inside the repo clone. Cannot escape the repo. |
 | `timeout_seconds` | Playbook-specific timeout. |
-| `automatic` | Marks configured validation commands as automatic. |
+| `automatic` | Use the YAML boolean `true` to include a `validate`, `validation` or `test` playbook in validation. Quoted strings do not opt in. |
 | `allow_detected` | Parsed for future policy use; detected commands are still not promoted automatically. |
 
 Command strings are split with shell-like parsing. Shell features such as pipes
@@ -119,11 +119,10 @@ Classification precedence:
 
 ## Environment Requirements
 
-Missing env vars block execution where they matter:
-
-- repo-level `env_required` blocks configured automatic validation commands;
-- profile-level `env_required` blocks profile execution;
-- deploy playbooks with missing env report `deploy_blocked`.
+Validation checks the repository's `env_required` and the requirements of
+every selected automatic playbook before starting any command. Missing
+profile requirements block that profile. A deploy playbook with missing
+requirements reports `deploy_blocked`.
 
 Only names are recorded in state and report output.
 
