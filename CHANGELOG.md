@@ -6,6 +6,12 @@ All notable changes to `coasys` are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Validation now includes automatic validation playbooks and configured validation commands. It honors per-playbook environment, directory and timeout settings while keeping manual playbooks separate from detected commands.
+- Isolated the API and CLI test workspaces when a temporary directory sits inside another project.
+- Clarified the local verification steps when hosted workflows are unavailable.
+
 ## [2026.12.29] (planned)
 
 ### Changed

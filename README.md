@@ -23,4 +23,9 @@ describes the design and its evidence.
 Released under the [MIT License](LICENSE).
 ## Development, tests, and citation
 
-Run the offline test suite with `uv run --no-sync pytest -q` after `uv sync --locked --extra dev`; lint with `uv run --no-sync ruff check .`. CI runs the same checks in `.github/workflows/ci.yml`. Citation metadata is in [`CITATION.cff`](CITATION.cff); version history is in [`CHANGELOG.md`](CHANGELOG.md).
+After `uv sync --locked --extra dev`, run `uv run --no-sync pytest -q` and
+`uv run --no-sync ruff check .`. The [verification guide](docs/verification.md)
+covers local branch coverage and manuscript checks. Hosted runs depend on
+GitHub Actions and the individual workflows being enabled.
+
+See [citation metadata](CITATION.cff) and the [version history](CHANGELOG.md).

@@ -10,6 +10,12 @@ from coasys_ops.models import RepoMetadata
 
 
 @pytest.fixture
+def project_root(tmp_path: Path) -> None:
+    """Keep project discovery inside this test, even under an existing checkout."""
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\n", encoding="utf-8")
+
+
+@pytest.fixture
 def app_config(tmp_path: Path) -> AppConfig:
     return AppConfig(
         root=tmp_path,

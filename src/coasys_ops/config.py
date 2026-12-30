@@ -73,7 +73,8 @@ def _load_playbook(payload: Any) -> OperationPlaybook:
         env_required=[str(item) for item in payload.get("env_required", [])],
         working_dir=payload.get("working_dir"),
         timeout_seconds=payload.get("timeout_seconds"),
-        automatic=bool(payload.get("automatic", False)),
+        # A quoted "false" is a nonempty string, not permission to run.
+        automatic=payload.get("automatic") is True,
         allow_detected=bool(payload.get("allow_detected", False)),
     )
 
