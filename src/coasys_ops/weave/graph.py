@@ -204,9 +204,10 @@ def to_mermaid(document: WeaveDocument) -> str:
         "dependency-fork": "fork",
         "stale": "stale",
     }
+    node_ids = {node.id: f"node_{index}" for index, node in enumerate(graph.nodes)}
     lines = ["graph LR"]
     for node in graph.nodes:
-        nid = node.id.replace(":", "_").replace("-", "_")
+        nid = node_ids[node.id]
         if node.kind == "repo":
             lines.append(f'  {nid}["{node.label}"]')
             cls = tier_class.get(node.tier or "", "")
@@ -218,8 +219,8 @@ def to_mermaid(document: WeaveDocument) -> str:
             lines.append(f'  {nid}[/"{node.label}"/]')
     arrow = {"needs": "-->", "deploy-needs": "-.->", "uses": "==>", "deploy-to": "-->"}
     for edge in graph.edges:
-        src = edge.source.replace(":", "_").replace("-", "_")
-        tgt = edge.target.replace(":", "_").replace("-", "_")
+        src = node_ids[edge.source]
+        tgt = node_ids[edge.target]
         lines.append(f"  {src} {arrow.get(edge.kind, '-->')} {tgt}")
     lines += [
         "  classDef core fill:#5b8def,stroke:#2c4a8a,color:#fff;",
