@@ -15,6 +15,7 @@ Edge kinds:
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -232,17 +233,23 @@ def to_mermaid(document: WeaveDocument) -> str:
     return "\n".join(lines)
 
 
+def _dot_string(value: str) -> str:
+    """Encode a string for a quoted DOT identifier or attribute."""
+    return json.dumps(value, ensure_ascii=False)
+
+
 def to_dot(document: WeaveDocument) -> str:
     """Render the graph as Graphviz DOT."""
     graph = build_graph(document)
     lines = ["digraph weave {", "  rankdir=LR;", '  node [shape=box, style=rounded];']
     for node in graph.nodes:
         shape = {"repo": "box", "environment": "hexagon", "seed": "parallelogram"}[node.kind]
-        lines.append(f'  "{node.id}" [label="{node.label}", shape={shape}];')
+        lines.append(f"  {_dot_string(node.id)} [label={_dot_string(node.label)}, shape={shape}];")
     style = {"needs": "solid", "deploy-needs": "dashed", "uses": "bold", "deploy-to": "dotted"}
     for edge in graph.edges:
         lines.append(
-            f'  "{edge.source}" -> "{edge.target}" [style={style.get(edge.kind, "solid")}];'
+            f"  {_dot_string(edge.source)} -> {_dot_string(edge.target)} "
+            f'[style={style.get(edge.kind, "solid")}];'
         )
     lines.append("}")
     return "\n".join(lines)
