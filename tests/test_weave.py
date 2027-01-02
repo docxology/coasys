@@ -13,7 +13,7 @@ from coasys_ops.weave import (
 )
 from coasys_ops.weave.deploy import deploy_readiness
 from coasys_ops.weave.export import operation_plan, to_coasys_yml_mapping
-from coasys_ops.weave.graph import to_mermaid
+from coasys_ops.weave.graph import to_dot, to_mermaid
 from coasys_ops.weave.loader import parse_text
 from coasys_ops.weave.seed import render_seed
 from coasys_ops.weave.validate import has_errors
@@ -137,6 +137,25 @@ def test_graph_has_design_and_deploy_edges():
     assert "needs" in kinds
     assert "uses" in kinds       # seeds embed repo WE apps
     assert "deploy-to" in kinds  # flux deploys to production
+
+
+def test_dot_quotes_labels_and_edge_identifiers():
+    first = 'Review "blue"'
+    second = r"export\notes"
+    doc = parse_document(
+        {
+            "version": 1,
+            "repos": {first: {}, second: {"needs": [first]}},
+            "environments": {'Workspace "night"': {}},
+        }
+    )
+
+    lines = to_dot(doc).splitlines()
+
+    assert r'  "repo:Review \"blue\"" [label="Review \"blue\"", shape=box];' in lines
+    assert r'  "repo:export\\notes" [label="export\\notes", shape=box];' in lines
+    assert r'  "env:Workspace \"night\"" [label="Workspace \"night\"", shape=hexagon];' in lines
+    assert r'  "repo:Review \"blue\"" -> "repo:export\\notes" [style=solid];' in lines
 
 
 def test_mermaid_keeps_repositories_with_similar_names_distinct():
